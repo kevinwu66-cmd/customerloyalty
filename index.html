@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>進階行銷模擬：CMO 價值挑戰賽</title>
+    <style>
+        :root {
+            --stranger: #95a5a6; --butterfly: #f1c40f; --barnacle: #e74c3c; --truefriend: #2ecc71;
+            --bg: #1a1a2e; --card-bg: #16213e; --text: #e94560;
+        }
+        body { font-family: 'Segoe UI', "Microsoft JhengHei", sans-serif; background-color: var(--bg); color: white; margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; background: var(--card-bg); padding: 20px; border-radius: 15px; position: sticky; top: 10px; z-index: 100; border: 1px solid #0f3460; }
+        .stat-box { text-align: center; }
+        .stat-box small { display: block; color: #888; font-size: 0.8rem; }
+        .stat-box span { font-size: 1.4rem; font-weight: bold; color: var(--text); }
+        
+        .scenario-box { background: #0f3460; padding: 15px; border-radius: 10px; margin: 20px 0; border-left: 5px solid var(--text); }
+        
+        .matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .card { background: var(--card-bg); border-radius: 12px; padding: 20px; border: 1px solid #16213e; position: relative; }
+        .card:hover { border-color: var(--text); }
+        .card h3 { margin: 0 0 10px 0; display: flex; align-items: center; gap: 10px; }
+        .tag { font-size: 0.7rem; padding: 2px 8px; border-radius: 10px; background: #333; }
+
+        .desc { font-size: 0.85rem; color: #aaa; min-height: 45px; margin-bottom: 15px; }
+        .control { display: flex; align-items: center; gap: 10px; }
+        input[type="range"] { flex-grow: 1; accent-color: var(--text); }
+
+        .btn-action { width: 100%; padding: 15px; background: var(--text); color: white; border: none; border-radius: 8px; font-size: 1.1rem; cursor: pointer; margin-top: 20px; font-weight: bold; }
+        .btn-action:disabled { background: #555; cursor: not-allowed; }
+
+        #log { margin-top: 20px; background: #000; padding: 15px; border-radius: 8px; font-family: monospace; font-size: 0.9rem; color: #00ff00; max-height: 200px; overflow-y: auto; }
+        .overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="game-ui">
+    <div class="dashboard">
+        <div class="stat-box"><small>回合</small><span id="round">1 / 3</span></div>
+        <div class="stat-box"><small>剩餘預算</small><span id="budget">100</span></div>
+        <div class="stat-box"><small>當前利潤</small><span id="profit">0</span></div>
+        <div class="stat-box"><small>顧客權益</small><span id="equity">0</span></div>
+    </div>
+
+    <div class="scenario-box">
+        <strong>🚩 本回合市場環境：</strong>
+        <span id="scenario-text">市場平穩，適合建立基礎關係。</span>
+    </div>
+
+    <div class="matrix">
+        <div class="card" style="border-top: 5px solid var(--butterfly)">
+            <h3>花蝴蝶 <span class="tag">高獲利/低忠誠</span></h3>
+            <div class="desc">追求短期營收的關鍵。但若不持續促銷，他們下回合就會流失 [cite: 903]。</div>
+            <div class="control">
+                <input type="range" id="inv-b" min="0" max="100" value="0" oninput="ui()">
+                <span id="val-b">0</span>
+            </div>
+        </div>
+
+        <div class="card" style="border-top: 5px solid var(--truefriend)">
+            <h3>真朋友 <span class="tag">高獲利/高忠誠</span></h3>
+            <div class="desc">長期發展核心。需高額投資才能轉化為「真信徒」產生被動裂變 。</div>
+            <div class="control">
+                <input type="range" id="inv-t" min="0" max="100" value="0" oninput="ui()">
+                <span id="val-t">0</span>
+            </div>
+        </div>
+
+        <div class="card" style="border-top: 5px solid var(--stranger)">
+            <h3>陌生人 <span class="tag">低獲利/低忠誠</span></h3>
+            <div class="desc">陷阱群組。投資通常無回報，應採取「不予投資」策略 [cite: 901]。</div>
+            <div class="control">
+                <input type="range" id="inv-s" min="0" max="100" value="0" oninput="ui()">
+                <span id="val-s">0</span>
+            </div>
+        </div>
+
+        <div class="card" style="border-top: 5px solid var(--barnacle)">
+            <h3>硬芭樂 <span class="tag">低獲利/高忠誠</span></h3>
+            <div class="desc">資源消耗者。如果不花點數進行「升級服務」，他們會拖累整體的利潤率 。</div>
+            <div class="control">
+                <input type="range" id="inv-ba" min="0" max="100" value="0" oninput="ui()">
+                <span id="val-ba">0</span>
+            </div>
+        </div>
+    </div>
+
+    <button class="btn-action" id="next-btn" onclick="processRound()">執行策略 ➔</button>
+
+    <div id="log">系統啟動中... 準備接收 CEO 指令。</div>
+</div>
+
+<div id="end-screen" class="overlay">
+    <div>
+        <h1 id="end-title">模擬結束</h1>
+        <p id="end-stats" style="font-size: 1.2rem;"></p>
+        <p id="end-rank" style="font-size: 2rem; color: var(--text); font-weight: bold;"></p>
+        <button class="btn-action" style="width: 200px" onclick="location.reload()">重新挑戰</button>
+    </div>
+</div>
+
+<script>
+    let round = 1;
+    let totalBudget = 100;
+    let profit = 0;
+    let equity = 0;
+    let advocateBonus = 0; // 真信徒加成
+
+    const scenarios = [
+        { t: "市場平穩：各項投資回報正常。", b_mod: 1, t_mod: 1 },
+        { t: "經濟衰退：消費者緊縮開支。花蝴蝶流失率加倍，真朋友更顯珍貴。", b_mod: 0.5, t_mod: 1.2 },
+        { t: "數位浪潮：社群媒體影響力爆發。真朋友的裂變效應加倍！", b_mod: 1, t_mod: 2.0 }
+    ];
+
+    function ui() {
+        const b = parseInt(document.getElementById('inv-b').value);
+        const t = parseInt(document.getElementById('inv-t').value);
+        const s = parseInt(document.getElementById('inv-s').value);
+        const ba = parseInt(document.getElementById('inv-ba').value);
+        
+        const total = b + t + s + ba;
+        const remain = totalBudget - total;
+        
+        document.getElementById('budget').innerText = remain;
+        document.getElementById('val-b').innerText = b;
+        document.getElementById('val-t').innerText = t;
+        document.getElementById('val-s').innerText = s;
+        document.getElementById('val-ba').innerText = ba;
+
+        document.getElementById('next-btn').disabled = remain < 0;
+        if(remain < 0) document.getElementById('budget').style.color = "red";
+        else document.getElementById('budget').style.color = "var(--text)";
+    }
+
+    function log(msg) {
+        const l = document.getElementById('log');
+        l.innerHTML += `<br>> ${msg}`;
+        l.scrollTop = l.scrollHeight;
+    }
+
+    function processRound() {
+        const b = parseInt(document.getElementById('inv-b').value);
+        const t = parseInt(document.getElementById('inv-t').value);
+        const s = parseInt(document.getElementById('inv-s').value);
+        const ba = parseInt(document.getElementById('inv-ba').value);
+        const sc = scenarios[round-1];
+
+        log(`--- 第 ${round} 回合結算 ---`);
+
+        // 1. 花蝴蝶：給予即時利潤，但無權益回報
+        let p_gain = (b * 1.5 * sc.b_mod);
+        profit += p_gain;
+        log(`花蝴蝶帶來了 ${p_gain.toFixed(0)} 單位短期利潤。`);
+
+        // 2. 真朋友：高投資轉換為長遠權益
+        let e_gain = (t * 0.8 * sc.t_mod) + (advocateBonus);
+        equity += e_gain;
+        if(t > 30) {
+            advocateBonus += (t * 0.2);
+            log(`投資到位！成功轉化部分真朋友為「真信徒」，下回合權益加成。`);
+        }
+        log(`真朋友貢獻了 ${e_gain.toFixed(0)} 顧客權益。`);
+
+        // 3. 陌生人：純損耗
+        if(s > 0) {
+            profit -= (s * 1.2);
+            log(`警告：資源浪費在陌生人身上，利潤扣除 ${(s * 1.2).toFixed(0)}。`);
+        }
+
+        // 4. 硬芭樂：如果不維護(投資<10)，會扣除利潤
+        if(ba < 10) {
+            profit -= 15;
+            log(`警告：忽視硬芭樂導致服務成本上升，利潤 -15 。`);
+        } else {
+            log(`硬芭樂關係維持中。`);
+        }
+
+        // 更新數據
+        document.getElementById('profit').innerText = Math.round(profit);
+        document.getElementById('equity').innerText = Math.round(equity);
+
+        round++;
+        if(round > 3) {
+            endGame();
+        } else {
+            document.getElementById('round').innerText = `${round} / 3`;
+            document.getElementById('scenario-text').innerText = scenarios[round-1].t;
+            // 重設滑桿
+            document.querySelectorAll('input[type="range"]').forEach(i => i.value = 0);
+            ui();
+        }
+    }
+
+    function endGame() {
+        const finalScore = Math.round(profit + (equity * 2)); // 長期價值權重更高
+        document.getElementById('game-ui').style.display = "none";
+        document.getElementById('end-screen').style.display = "flex";
+        document.getElementById('end-stats').innerText = `總利潤: ${Math.round(profit)} | 總顧客權益: ${Math.round(equity)}`;
+        
+        let rank = "";
+        if(finalScore > 350) rank = "🏆 全球首席行銷長 (CMO)";
+        else if(finalScore > 250) rank = "🥈 資深行銷總監";
+        else if(finalScore > 150) rank = "🥉 初階經理";
+        else rank = "🌱 行銷實習生 (請複習 Kotler 課本)";
+        
+        document.getElementById('end-rank').innerText = rank;
+    }
+</script>
+</body>
+</html>
